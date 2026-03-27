@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <robot
   name="MRCA2022_Exercise_AcroMonk">
+  <link name="world" />
   <joint name="base_weld" type="fixed">
       <origin
-      xyz="0 0 0"
+      xyz="0 0 0.75"
       rpy="0 0 0" /> 
       <parent link="world"/>
       <child link="Base"/>
@@ -30,7 +31,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/work/meshes/Base.obj" />
+          filename="./meshes/Base.obj" />
       </geometry>
       <material
         name="">
@@ -61,7 +62,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/work/meshes/stick_2.obj" />
+          filename="./meshes/stick_2.obj" />
       </geometry>
       <material
         name="">
@@ -105,7 +106,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/work/meshes/hook_1.obj" />
+          filename="./meshes/hook_1.obj" />
       </geometry>
       <material
         name="">
@@ -115,7 +116,7 @@
     </visual>
   </link>
   <joint
-    name="virtul_joint_hook_1"
+    name="leg_1"
     type="revolute">
     <origin
       xyz="0 0 0"
@@ -154,7 +155,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/work/meshes/link_2.obj" />
+          filename="./meshes/link_2.obj" />
       </geometry>
       <material
         name="">
@@ -164,7 +165,7 @@
     </visual>
   </link>
   <joint
-    name="joint_1"
+    name="leg_2"
     type="revolute">
     <origin
       xyz="0.0221 0.31401 -0.02"
@@ -182,8 +183,8 @@
       velocity="43" />
   </joint>
   <transmission type="SimpleTransmission" name="elbow_trans">
-    <actuator name="joint_1"/>
-    <joint name="joint_1"/>
+    <actuator name="leg_2"/>
+    <joint name="leg_2"/>
     <mechanicalReduction>1</mechanicalReduction>
   </transmission>    
   <link
@@ -208,7 +209,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/work/meshes/hook_2.obj" />
+          filename="./meshes/hook_2.obj" />
       </geometry>
       <material
         name="">
@@ -252,7 +253,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/work/meshes/IMU.obj" />
+          filename="./meshes/IMU.obj" />
       </geometry>
       <material
         name="">
@@ -296,7 +297,7 @@
         rpy="0 0 0" />
       <geometry>
         <mesh
-          filename="/work/meshes/stick_1.obj" />
+          filename="./meshes/stick_1.obj" />
       </geometry>
       <material
         name="">
