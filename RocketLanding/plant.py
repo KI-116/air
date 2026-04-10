@@ -74,13 +74,13 @@ class RocketPlant:
 
     def simulate(self, t0, x0, tf, dt, controller=None, integrator="euler"):
 
-        self.t_values = []
+        self.t_values = [0.0]
         self.x_values = []
         self.tau_values = []
 
         while (self.t <= tf):
             if controller is not None:
-                tau = controller.get_control_output(self.x)
+                tau = controller.get_control_output(self.x, self.t)
             else:
                 tau = np.zeros((3,))
             self.step(tau, dt, integrator=integrator)
@@ -96,11 +96,17 @@ class RocketPlant:
         R_main = self.rotmat(x[2])
         R_thrust = self.rotmat(-u[2])
         
-        corners = np.array([[self.r, self.L1], [-self.r, self.L1], [-self.r, -self.L1], [self.r, -self.L1]])
+        corners = np.array([[self.r, self.L1], [-self.r, self.L1], [-self.r, -self.L1], [self.r, -self.L1]], dtype=float)
 
         for i in range(4):
             corners[i] = R_main @ corners[i]
             corners[i] = corners[i] + np.array(x[0:2])
+
+        tip = np.array([[self.r, self.L1], [-self.r, self.L1], [0, self.L1 + 2*self.r]], dtype=float)
+
+        for i in range(3):
+            tip[i] = R_main @ tip[i]
+            tip[i] = tip[i] + np.array(x[0:2])
 
         thruster_main = np.array([[0,0], [-2/3*self.r, -2*self.r], [2/3*self.r, -2*self.r]])
         
@@ -137,7 +143,7 @@ class RocketPlant:
             flame_side[i] = R_main @ flame_side[i]
             flame_side[i] = flame_side[i] + np.array(x[0:2])
 
-        return corners, thruster_main, thruster_left, thruster_right, flame_main, flame_side
+        return corners, thruster_main, thruster_left, thruster_right, flame_main, flame_side, tip
 
     def set_state(self, t, x):
         self.t = t
@@ -145,6 +151,16 @@ class RocketPlant:
 
     def get_state(self):
         return self.t, self.x
+
+    def getUmin(self):
+        return [0.0, 
+                -self.Fs_max, 
+                -self.phi_max]
+
+    def getUmax(self):
+        return [self.Fe_max, 
+                self.Fs_max, 
+                self.phi_max]
 
     def simulate_and_animate(self, t0, x0, tf, dt, controller=None, integrator="euler", save_video=False):
         self.set_state(t0,x0)
@@ -154,31 +170,30 @@ class RocketPlant:
         self.x_values = []
         self.u_values = []
         self.tau_values = []
-        fig = plt.figure(figsize=(10,5))
+        fig = plt.figure(figsize=(8,8), dpi=60)
         self.animation_ax = plt.axes()
         self.animation_patches = []
 
 
-        corners, thruster_main, thruster_left, thruster_right, flame_main, flame_side = self.forward_kinematics(self.x, self.tau)
+        corners, thruster_main, thruster_left, thruster_right, flame_main, flame_side, tip = self.forward_kinematics(self.x, self.tau)
 
         patches = []
 
         patch_body = ptc.Polygon(corners, closed=True, fill=True, color="lightblue")
-        patch_thruster_main = ptc.Polygon(thruster_main, closed=True, fill=True, color="black", zorder = 0)
+        patch_thruster_main = ptc.Polygon(thruster_main, closed=True, fill=True, color="black", zorder = 2)
         patch_thruster_left = ptc.Polygon(thruster_left, closed=True, fill=True, color="black")
         patch_thruster_right = ptc.Polygon(thruster_right, closed=True, fill=True, color="black")
         patch_flame_main = ptc.Polygon(flame_main, closed=True, fill=True, color="red")
         patch_flame_side = ptc.Polygon(flame_side, closed=True, fill=True, color="red")
-        
+        patch_tip = ptc.Polygon(tip, closed=True, fill=True, color="lightblue")
+
         patches.append(patch_body)
         patches.append(patch_thruster_main)
         patches.append(patch_thruster_left)
         patches.append(patch_thruster_right)
         patches.append(patch_flame_main)
         patches.append(patch_flame_side)
-
-        #p = PatchCollection(patches, match_original=True)
-        #self.animation_ax.add_collection(p)
+        patches.append(patch_tip)
 
         self.animation_patches.append(patch_body)
         self.animation_patches.append(patch_thruster_main)
@@ -186,6 +201,7 @@ class RocketPlant:
         self.animation_patches.append(patch_thruster_right)
         self.animation_patches.append(patch_flame_main)
         self.animation_patches.append(patch_flame_side)
+        self.animation_patches.append(patch_tip)
 
         self.animation_ax.add_patch(patch_body)
         self.animation_ax.add_patch(patch_thruster_main)
@@ -193,15 +209,18 @@ class RocketPlant:
         self.animation_ax.add_patch(patch_thruster_right)
         self.animation_ax.add_patch(patch_flame_main)
         self.animation_ax.add_patch(patch_flame_side)
+        self.animation_ax.add_patch(patch_tip)
 
         patches_static = []
 
-        sea_dims = np.array([[2*min([x0[0]-self.L1, self.platform[0]-self.L1]), -self.L1*0.75], [2*max([x0[0]+self.L1, self.platform[1]+self.L1]), -self.L1*0.75], \
-        [2*max([x0[0]+self.L1, self.platform[1]+self.L1]), -self.L1*1.5], [2*min([x0[0]-self.L1, self.platform[0]-self.L1]), -self.L1*1.5]])
+        landing_y = -self.L1 - self.r  # nozzle bottom when CoM is at goal z=0
 
-        platform_dims = np.array([[self.platform[0], 0], [self.platform[1], 0], [self.platform[1], -self.L1*1.5], [self.platform[0], -self.L1*1.5]])
+        sea_dims = np.array([[2*min([x0[0]-self.L1, self.platform[0]-self.L1]), landing_y - 0.75*self.L1], [2*max([x0[0]+self.L1, self.platform[1]+self.L1]), landing_y - 0.75*self.L1], \
+        [2*max([x0[0]+self.L1, self.platform[1]+self.L1]), landing_y - 1.5*self.L1], [2*min([x0[0]-self.L1, self.platform[0]-self.L1]), landing_y - 1.5*self.L1]])
 
-        patch_sea = ptc.Polygon(sea_dims, closed=True, fill=True, color="blue",  zorder = 100)
+        platform_dims = np.array([[self.platform[0], landing_y], [self.platform[1], landing_y], [self.platform[1], landing_y - 1.5*self.L1], [self.platform[0], landing_y - 1.5*self.L1]])
+
+        patch_sea = ptc.Polygon(sea_dims, closed=True, fill=True, color="blue",  zorder = 0)
         patch_platform = ptc.Polygon(platform_dims, closed=True, fill=True, color="green")
 
         patches_static.append(patch_sea)
@@ -210,35 +229,29 @@ class RocketPlant:
         self.animation_ax.add_patch(patch_sea)
         self.animation_ax.add_patch(patch_platform)
 
-        #p_static = PatchCollection(patches_static, match_original=True)
-        #self.animation_ax.add_collection(p_static)
-
-        num_steps = int(tf / dt/10)
+        num_steps = int(tf / dt)
         par_dict = {}
         par_dict["dt"] = dt
         par_dict["controller"] = controller
         par_dict["integrator"] = integrator
         frames = num_steps*[par_dict]
 
-        animation = FuncAnimation(fig, self._animation_step, frames=frames, init_func=self._animation_init, blit=True, repeat=False, interval=dt*1000*10)
+        animation = FuncAnimation(fig, self._animation_step, frames=frames, init_func=self._animation_init, blit=True, repeat=False, interval=dt*1000)
 
         if save_video:
             Writer = mplanimation.writers['ffmpeg']
             writer = Writer(fps=60, bitrate=1800)
             animation.save('pendulum_swingup.mp4', writer=writer)
         
-        #plt.show()
-
+        plt.close(fig)
         return self.t_values, self.x_values, self.u_values, self.tau_values, animation # animation2
 
     def _animation_init(self):
         x0 = self.x0
-        #self.animation_ax.set_xlim(min([x0[0]-self.L1, self.platform[0]-self.L1]), max([x0[0]+self.L1, self.platform[1]+self.L1]))
-        self.animation_ax.set_xlim(2*min([x0[0]-self.L1, self.platform[0]-self.L1]), 2*max([x0[0]+self.L1, self.platform[1]+self.L1]))
-        self.animation_ax.set_ylim(-self.L1, x0[1]+self.L1)
+        self.animation_ax.set_xlim(min([x0[0]-self.L1, self.platform[0]-self.L1]), max([x0[0]+self.L1, self.platform[1]+self.L1]))
+        self.animation_ax.set_ylim(-self.L1 - self.r - 0.75*self.L1, x0[1]+self.L1 + 20)
         
         for ap in self.animation_patches:
-            #ap.set_xy([],[])
             ap.set_xy(np.array([[],[]]).T)
             
 
@@ -249,17 +262,18 @@ class RocketPlant:
         controller = par_dict["controller"]
         integrator = par_dict["integrator"]
 
-        for i in range(10):
-            if controller is not None:
-                tau = controller.get_control_output(self.x)
-            else:
-                tau = np.zeros((3,))
-                tau[0] = 3e6
-                tau[1] = -5e5
-                tau[2] = np.deg2rad(20)
-            self.step(tau, dt, integrator=integrator)
+        if controller is not None:
+            tau = controller.get_control_output(self.x, self.t)
+        else:
+            tau = np.zeros((3,))
+            tau[0] = 3e6
+            tau[1] = -5e5
+            tau[2] = np.deg2rad(20)
 
-        corners, thruster_main, thruster_left, thruster_right, flame_main, flame_side = self.forward_kinematics(self.x, self.tau)
+        self.step(tau, dt, integrator=integrator)
+
+        
+        corners, thruster_main, thruster_left, thruster_right, flame_main, flame_side, tip = self.forward_kinematics(self.x, self.tau)
 
         self.animation_patches[0].set_xy(corners)
         self.animation_patches[1].set_xy(thruster_main)
@@ -267,8 +281,7 @@ class RocketPlant:
         self.animation_patches[3].set_xy(thruster_right)
         self.animation_patches[4].set_xy(flame_main)
         self.animation_patches[5].set_xy(flame_side)
-
-        plt.show()
+        self.animation_patches[6].set_xy(tip)
 
         return self.animation_patches
 
