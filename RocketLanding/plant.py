@@ -257,6 +257,81 @@ class RocketPlant:
 
         return self.animation_patches
 
+    def animate_trajectory(self, t_values, x_values, tau_values=None, save_video=False):
+        x0 = x_values[0]
+        self.x0 = x0
+
+        if tau_values is None:
+            tau_values = [np.zeros(3) for _ in x_values]
+
+        self._replay_x = x_values
+        self._replay_tau = tau_values
+
+        fig = plt.figure(figsize=(8, 8), dpi=60)
+        self.animation_ax = plt.axes()
+        self.animation_patches = []
+
+        corners, thruster_main, thruster_left, thruster_right, flame_main, flame_side, tip = self.forward_kinematics(x0, tau_values[0])
+
+        patch_body = ptc.Polygon(corners, closed=True, fill=True, color="lightblue")
+        patch_thruster_main = ptc.Polygon(thruster_main, closed=True, fill=True, color="black", zorder=2)
+        patch_thruster_left = ptc.Polygon(thruster_left, closed=True, fill=True, color="black")
+        patch_thruster_right = ptc.Polygon(thruster_right, closed=True, fill=True, color="black")
+        patch_flame_main = ptc.Polygon(flame_main, closed=True, fill=True, color="red")
+        patch_flame_side = ptc.Polygon(flame_side, closed=True, fill=True, color="red")
+        patch_tip = ptc.Polygon(tip, closed=True, fill=True, color="lightblue")
+
+        for p in [patch_body, patch_thruster_main, patch_thruster_left, patch_thruster_right,
+                  patch_flame_main, patch_flame_side, patch_tip]:
+            self.animation_patches.append(p)
+            self.animation_ax.add_patch(p)
+
+        landing_y = -self.L1 - self.r
+
+        sea_dims = np.array([
+            [2*min([x0[0]-self.L1, self.platform[0]-self.L1]), landing_y - 0.75*self.L1],
+            [2*max([x0[0]+self.L1, self.platform[1]+self.L1]), landing_y - 0.75*self.L1],
+            [2*max([x0[0]+self.L1, self.platform[1]+self.L1]), landing_y - 1.5*self.L1],
+            [2*min([x0[0]-self.L1, self.platform[0]-self.L1]), landing_y - 1.5*self.L1]
+        ])
+        platform_dims = np.array([
+            [self.platform[0], landing_y], [self.platform[1], landing_y],
+            [self.platform[1], landing_y - 1.5*self.L1], [self.platform[0], landing_y - 1.5*self.L1]
+        ])
+
+        self.animation_ax.add_patch(ptc.Polygon(sea_dims, closed=True, fill=True, color="blue", zorder=0))
+        self.animation_ax.add_patch(ptc.Polygon(platform_dims, closed=True, fill=True, color="green"))
+
+        dt = t_values[1] - t_values[0] if len(t_values) > 1 else 0.1
+
+        animation = FuncAnimation(fig, self._replay_step, frames=range(len(x_values)),
+                                  init_func=self._animation_init, blit=True, repeat=False,
+                                  interval=dt * 1000)
+
+        if save_video:
+            Writer = mplanimation.writers['ffmpeg']
+            writer = Writer(fps=60, bitrate=1800)
+            animation.save('rocket_replay.mp4', writer=writer)
+
+        plt.close(fig)
+        return animation
+
+    def _replay_step(self, frame):
+        x = self._replay_x[frame]
+        tau = self._replay_tau[frame]
+
+        corners, thruster_main, thruster_left, thruster_right, flame_main, flame_side, tip = self.forward_kinematics(x, tau)
+
+        self.animation_patches[0].set_xy(corners)
+        self.animation_patches[1].set_xy(thruster_main)
+        self.animation_patches[2].set_xy(thruster_left)
+        self.animation_patches[3].set_xy(thruster_right)
+        self.animation_patches[4].set_xy(flame_main)
+        self.animation_patches[5].set_xy(flame_side)
+        self.animation_patches[6].set_xy(tip)
+
+        return self.animation_patches
+
     def _animation_step(self, par_dict):
         dt = par_dict["dt"]
         controller = par_dict["controller"]
