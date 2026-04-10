@@ -318,7 +318,10 @@ class RocketPlant:
 
     def _replay_step(self, frame):
         x = self._replay_x[frame]
-        tau = self._replay_tau[frame]
+        if self._replay_tau.shape[0] > frame:
+            tau = self._replay_tau[frame] 
+        else:
+            tau = np.zeros(self._replay_tau.shape[1])
 
         corners, thruster_main, thruster_left, thruster_right, flame_main, flame_side, tip = self.forward_kinematics(x, tau)
 
